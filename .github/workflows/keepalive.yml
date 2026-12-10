@@ -1,0 +1,32 @@
+name: Keep the ExamDesk server awake
+
+# A free Supabase project pauses after 7 days without use. This pings the server's keepalive function (one tiny
+# database query) once a day. GitHub turns off scheduled workflows in public repos after 60 days without a commit,
+# so on the 1st of each month it also commits the date to .github/keepalive-last.txt.
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # every day at 06:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the server
+        run: curl -fsS --retry 3 --retry-delay 30 https://fitmwksjqquytqbbundk.supabase.co/functions/v1/keepalive
+
+      - name: Monthly commit (keeps this schedule switched on)
+        run: |
+          if [ "$(date -u +%d)" != "01" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then exit 0; fi
+          git clone --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" repo
+          cd repo
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive-last.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive-last.txt
+          git commit -m "Keepalive: $(date -u +%F)"
+          git push
